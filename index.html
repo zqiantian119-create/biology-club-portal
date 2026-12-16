@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f32">
+  <title>生物部ポータル</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="ホーム">
+      <span class="brand-mark">🌿</span>
+      <span><b>BIOLOGY CLUB</b><small>生物部ポータル</small></span>
+    </a>
+    <button class="profile-chip" id="profileButton" type="button">登録する</button>
+  </header>
+
+  <main class="shell">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow" id="todayLabel">TODAY</p>
+        <h1>生物部ポータル</h1>
+        <p class="muted" id="helloText">部活動の予定と出席状況を確認できます。</p>
+      </div>
+      <div class="leaf-art" aria-hidden="true">🍃</div>
+    </section>
+
+    <nav class="tabs" aria-label="メインメニュー">
+      <button class="tab active" data-view="home">ホーム</button>
+      <button class="tab" data-view="attendance">出席状況</button>
+      <button class="tab" data-view="calendar">カレンダー</button>
+      <button class="tab" data-view="events">イベント</button>
+      <button class="tab" data-view="admin">管理者</button>
+    </nav>
+
+    <section id="homeView" class="view">
+      <div class="section-heading">
+        <div><p class="eyebrow">ATTENDANCE</p><h2>今日の出席状況</h2></div>
+        <span class="pill green">基本は出席扱い</span>
+      </div>
+      <div class="stats">
+        <article class="stat"><span>出席</span><strong id="homePresent">0</strong></article>
+        <article class="stat"><span>遅刻</span><strong id="homeLate">0</strong></article>
+        <article class="stat"><span>欠席</span><strong id="homeAbsent">0</strong></article>
+      </div>
+      <div class="card">
+        <div class="card-title"><div><p class="eyebrow">QUICK ACTION</p><h3>出席連絡を変更</h3></div><span class="icon">📝</span></div>
+        <p class="muted">通常は出席扱いです。欠席・遅刻する場合だけ登録してください。</p>
+        <button class="primary full" id="quickAttendance">出席状況を確認・変更する</button>
+      </div>
+      <div class="section-heading compact"><div><p class="eyebrow">UPCOMING</p><h2>直近の予定</h2></div><button class="text-button" data-go="events">すべて見る →</button></div>
+      <div id="upcomingList" class="stack"></div>
+      <p class="prototype-note">試作版：現在の情報はこの端末のブラウザ内に保存されます。</p>
+    </section>
+
+    <section id="attendanceView" class="view hidden">
+      <div class="section-heading"><div><p class="eyebrow">ATTENDANCE</p><h2>出席状況</h2></div><span class="pill">日付ごと</span></div>
+      <div class="card">
+        <label for="attendanceDate">活動日</label>
+        <input id="attendanceDate" type="date">
+        <p class="muted small">その日の初期状態は全員「出席」です。欠席・遅刻の連絡がある人だけ一覧に表示されます。</p>
+      </div>
+      <div class="card">
+        <h3>自分の連絡</h3>
+        <div id="myAttendanceArea"></div>
+      </div>
+      <div class="section-heading compact"><div><p class="eyebrow">MEMBERS</p><h2>部員の状況</h2></div></div>
+      <div class="stats slim">
+        <article class="stat"><span>出席</span><strong id="presentCount">0</strong></article>
+        <article class="stat"><span>遅刻</span><strong id="lateCount">0</strong></article>
+        <article class="stat"><span>欠席</span><strong id="absentCount">0</strong></article>
+      </div>
+      <div id="attendanceList" class="stack"></div>
+      <p class="prototype-note">試作版では別のスマホの登録内容は共有されません。全員で使うにはFirebase接続が必要です。</p>
+    </section>
+
+    <section id="calendarView" class="view hidden">
+      <div class="section-heading"><div><p class="eyebrow">CALENDAR</p><h2>活動カレンダー</h2></div></div>
+      <div class="card">
+        <div class="calendar-head">
+          <button class="icon-button" id="prevMonth" aria-label="前の月">‹</button>
+          <h3 id="monthTitle"></h3>
+          <button class="icon-button" id="nextMonth" aria-label="次の月">›</button>
+        </div>
+        <div class="calendar-grid weekdays">
+          <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
+        <div class="legend"><span><i class="dot green-dot"></i>予定あり</span><span><i class="dot today-dot"></i>今日</span></div>
+      </div>
+      <div class="card">
+        <h3 id="selectedDateTitle">日付を選択</h3>
+        <div id="selectedDateEvents" class="stack empty-state">カレンダーの日付を押すと予定が表示されます。</div>
+      </div>
+    </section>
+
+    <section id="eventsView" class="view hidden">
+      <div class="section-heading"><div><p class="eyebrow">CLUB SCHEDULE</p><h2>イベント・予定</h2></div><button class="primary small-button" id="addEventTop">＋ 追加</button></div>
+      <div class="filter-row">
+        <button class="filter active" data-filter="all">すべて</button>
+        <button class="filter" data-filter="通常活動">通常活動</button>
+        <button class="filter" data-filter="校外活動">校外活動</button>
+        <button class="filter" data-filter="その他">その他</button>
+      </div>
+      <div id="eventsList" class="stack"></div>
+      <p class="muted small">イベントは部員全員が追加できる想定です。試作版では追加内容はこの端末内だけに保存されます。</p>
+    </section>
+
+    <section id="adminView" class="view hidden">
+      <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION</p><h2>管理者メニュー</h2></div><span class="pill amber">試作版</span></div>
+      <div class="notice"><b>管理者機能について</b><br>ここは画面構成の試作です。現在は認証がありません。公開運用時は管理者だけが操作できる認証・権限設定を追加します。</div>
+      <div class="card">
+        <h3>活動日を登録</h3>
+        <form id="activityForm" class="form-grid">
+          <label>活動日<input type="date" id="activityDate" required></label>
+          <label>活動時間<input type="text" id="activityTime" placeholder="例：15:30〜17:00"></label>
+          <label class="wide">活動内容<input type="text" id="activityName" placeholder="例：通常活動" required></label>
+          <button class="primary wide" type="submit">カレンダーに追加</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>部員一覧（この端末の登録者）</h3>
+        <div id="memberList" class="stack"></div>
+      </div>
+      <div class="card">
+        <h3>試作データの管理</h3>
+        <p class="muted small">動作確認用のデータを消去できます。公開運用のデータベースには影響しません。</p>
+        <button class="danger-outline" id="resetDemo">この端末の試作データを消去</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="profileDialog">
+    <form method="dialog" id="profileForm" class="dialog-content">
+      <div class="dialog-top"><div><p class="eyebrow">MEMBER PROFILE</p><h2>部員情報</h2></div><button class="icon-button close-dialog" aria-label="閉じる">×</button></div>
+      <p class="muted small">初回に名前と学年を登録します。同じ端末・ブラウザでは次回から自動入力されます。</p>
+      <label>名前<input id="memberName" maxlength="30" placeholder="例：山田 太郎" required></label>
+      <label>学年<select id="memberGrade" required><option value="">選択してください</option><option>1年</option><option>2年</option><option>3年</option></select></label>
+      <button class="primary full" type="submit">保存する</button>
+    </form>
+  </dialog>
+
+  <dialog id="attendanceDialog">
+    <form method="dialog" id="attendanceForm" class="dialog-content">
+      <div class="dialog-top"><div><p class="eyebrow">YOUR ATTENDANCE</p><h2>出席連絡</h2></div><button class="icon-button close-dialog" aria-label="閉じる">×</button></div>
+      <p class="muted small" id="attendanceForLabel"></p>
+      <label>状態<select id="attendanceStatus"><option value="出席">出席</option><option value="遅刻">遅刻</option><option value="欠席">欠席</option></select></label>
+      <label id="arrivalWrap" class="hidden">到着予定時刻<input type="time" id="arrivalTime"></label>
+      <label id="reasonWrap" class="hidden">理由<textarea id="attendanceReason" rows="3" maxlength="200" placeholder="遅刻・欠席の理由（任意）"></textarea></label>
+      <button class="primary full" type="submit">登録する</button>
+    </form>
+  </dialog>
+
+  <dialog id="eventDialog">
+    <form method="dialog" id="eventForm" class="dialog-content">
+      <div class="dialog-top"><div><p class="eyebrow">NEW EVENT</p><h2>イベントを追加</h2></div><button class="icon-button close-dialog" aria-label="閉じる">×</button></div>
+      <label>イベント名<input id="eventName" maxlength="60" placeholder="例：校外フィールドワーク" required></label>
+      <label>種類<select id="eventType"><option>通常活動</option><option>校外活動</option><option>その他</option></select></label>
+      <label>日付<input id="eventDate" type="date" required></label>
+      <label>時間<input id="eventTime" placeholder="例：10:00〜15:00"></label>
+      <label>場所<input id="eventPlace" maxlength="80" placeholder="例：学校・近隣の公園"></label>
+      <label>詳細<textarea id="eventDescription" rows="3" maxlength="500" placeholder="持ち物や連絡事項など"></textarea></label>
+      <button class="primary full" type="submit">イベントを追加</button>
+    </form>
+  </dialog>
+
+  <footer>🌱 BIOLOGY CLUB PORTAL <span>Prototype v0.1</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+const $ = (id) => document.getElementById(id);
+const STORAGE = { profile:"bio_profile_v1", events:"bio_events_v1", activities:"bio_activities_v1", attendance:"bio_attendance_v1" };
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+let profile=read(STORAGE.profile,null), events=read(STORAGE.events,[]), activities=read(STORAGE.activities,[]), attendance=read(STORAGE.attendance,{});
+let calendarMonth=new Date(), selectedDate=today(), activeFilter="all";
+
+function escapeHTML(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$(name+"View").classList.remove("hidden");document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.view===name));if(name==="attendance")renderAttendance();if(name==="calendar")renderCalendar();if(name==="events")renderEvents();if(name==="admin")renderAdmin();}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));
+$("todayLabel").textContent=new Intl.DateTimeFormat("ja-JP",{dateStyle:"full"}).format(new Date());
+$("attendanceDate").value=today(); $("activityDate").value=today(); $("eventDate").value=today();
+
+function openProfile(){ $("memberName").value=profile?.name||""; $("memberGrade").value=profile?.grade||""; $("profileDialog").showModal(); }
+$("profileButton").addEventListener("click",openProfile);
+$("profileForm").addEventListener("submit",e=>{e.preventDefault();const name=$("memberName").value.trim(),grade=$("memberGrade").value;if(!name||!grade)return;profile={name,grade};write(STORAGE.profile,profile);$("profileDialog").close();updateProfile();renderAttendance();});
+function updateProfile(){$("profileButton").textContent=profile?profile.name+" さん":"登録する";$("helloText").textContent=profile?`${profile.grade}・${profile.name} さん、お疲れさまです。`:"部活動の予定と出席状況を確認できます。";$("memberName").value=profile?.name||"";$("memberGrade").value=profile?.grade||"";}
+if(!profile)setTimeout(openProfile,350);updateProfile();
+
+function getStatus(date,name){return attendance[date]?.[name]||{status:"出席",reason:"",arrival:""};}
+function setStatus(date,name,value){attendance[date]=attendance[date]||{};if(value.status==="出席")delete attendance[date][name];else attendance[date][name]=value;write(STORAGE.attendance,attendance);}
+function allChanges(date){return Object.entries(attendance[date]||{}).map(([name,v])=>({name,...v}));}
+function counts(date){const changed=allChanges(date);return {present:Math.max(0,20-changed.length),late:changed.filter(x=>x.status==="遅刻").length,absent:changed.filter(x=>x.status==="欠席").length};}
+function renderCounts(){const c=counts(selectedDate);$("homePresent").textContent=c.present;$("homeLate").textContent=c.late;$("homeAbsent").textContent=c.absent;$("presentCount").textContent=c.present;$("lateCount").textContent=c.late;$("absentCount").textContent=c.absent;}
+function renderAttendance(){selectedDate=$("attendanceDate").value||today();renderCounts();const current=profile?getStatus(selectedDate,profile.name):null;$("myAttendanceArea").innerHTML=profile?`<div class="member-row"><div class="member-name"><b>${escapeHTML(profile.name)}</b><small>${escapeHTML(profile.grade)}</small></div><span class="status ${statusClass(current.status)}">${current.status}</span><button class="text-button" id="editMyStatus">変更</button></div>`:`<p class="empty-state">先に名前と学年を登録してください。</p>`;$("editMyStatus")?.addEventListener("click",openAttendance);
+const changes=allChanges(selectedDate);const defaults=profile?[{name:profile.name,grade:profile.grade,...getStatus(selectedDate,profile.name)}]:[];const list=[...changes.filter(x=>x.name!==profile?.name),...defaults].sort((a,b)=>a.name.localeCompare(b.name,"ja"));$("attendanceList").innerHTML=list.length?list.map(x=>`<div class="member-row"><div class="member-name"><b>${escapeHTML(x.name)}</b><small>${x.status==="遅刻"&&x.arrival?"到着予定 "+escapeHTML(x.arrival):x.status==="欠席"?"欠席連絡あり":"連絡内容"}</small>${x.reason?`<div class="reason">${escapeHTML(x.reason)}</div>`:""}</div><span class="status ${statusClass(x.status)}">${x.status}</span></div>`).join(""):`<div class="empty-state">欠席・遅刻の連絡はありません。基本は全員出席扱いです。</div>`;}
+function statusClass(s){return s==="遅刻"?"late":s==="欠席"?"absent":"present";}
+$("attendanceDate").addEventListener("change",renderAttendance);
+function openAttendance(){if(!profile){openProfile();return;}const v=getStatus(selectedDate,profile.name);$("attendanceForLabel").textContent=`${selectedDate} ／ ${profile.name} さん`; $("attendanceStatus").value=v.status;$("arrivalTime").value=v.arrival||"";$("attendanceReason").value=v.reason||"";updateAttendanceFields();$("attendanceDialog").showModal();}
+$("quickAttendance").addEventListener("click",()=>{showView("attendance");openAttendance();});
+$("attendanceStatus").addEventListener("change",updateAttendanceFields);
+function updateAttendanceFields(){const s=$("attendanceStatus").value;$("arrivalWrap").classList.toggle("hidden",s!=="遅刻");$("reasonWrap").classList.toggle("hidden",s==="出席");}
+$("attendanceForm").addEventListener("submit",e=>{e.preventDefault();if(!profile)return;const status=$("attendanceStatus").value;setStatus(selectedDate,profile.name,{status,arrival:status==="遅刻"?$("arrivalTime").value:"",reason:status!=="出席"?$("attendanceReason").value.trim():""});$("attendanceDialog").close();renderAttendance();renderHome();});
+
+function renderHome(){renderCounts();const list=[...events.map(x=>({...x,kind:"event"})),...activities.map(x=>({...x,kind:"activity",type:"通常活動"}))].filter(x=>x.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4);$("upcomingList").innerHTML=list.length?list.map(eventHTML).join(""):`<div class="empty-state">予定はまだ登録されていません。</div>`;}
+function eventHTML(x){const d=new Date(x.date+"T00:00:00");return `<div class="event-row"><div class="date-box"><b>${d.getDate()}</b><small>${d.getMonth()+1}月</small></div><div class="event-info"><b>${escapeHTML(x.name)}</b><small>${escapeHTML(x.time||"時間未定")} ${x.place?"・"+escapeHTML(x.place):""}</small></div><span class="tag">${escapeHTML(x.type||"通常活動")}</span></div>`;}
+
+function renderCalendar(){const y=calendarMonth.getFullYear(),m=calendarMonth.getMonth();$("monthTitle").textContent=`${y}年${m+1}月`;const first=new Date(y,m,1),start=first.getDay(),days=new Date(y,m+1,0).getDate();let cells="";for(let i=0;i<start;i++)cells+=`<div></div>`;for(let day=1;day<=days;day++){const date=`${y}-${String(m+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`,has=[...events,...activities].some(x=>x.date===date);cells+=`<button class="day ${date===today()?"today":""} ${date===selectedDate?"selected":""}" data-date="${date}">${day}${has?'<i class="dot"></i>':""}</button>`;}$("calendarGrid").innerHTML=cells;$("calendarGrid").querySelectorAll("[data-date]").forEach(b=>b.addEventListener("click",()=>{selectedDate=b.dataset.date;renderCalendar();renderSelectedDate();}));renderSelectedDate();}
+function renderSelectedDate(){const d=new Date(selectedDate+"T00:00:00");$("selectedDateTitle").textContent=`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日の予定`;const items=[...events,...activities].filter(x=>x.date===selectedDate);$("selectedDateEvents").innerHTML=items.length?items.map(eventHTML).join(""):"この日の予定はありません。";}
+$("prevMonth").addEventListener("click",()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);renderCalendar();});
+$("nextMonth").addEventListener("click",()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderCalendar();});
+
+function renderEvents(){const filtered=events.filter(x=>activeFilter==="all"||x.type===activeFilter).sort((a,b)=>a.date.localeCompare(b.date));$("eventsList").innerHTML=filtered.length?filtered.map(x=>`<div class="card"><div class="card-title"><div><p class="eyebrow">${escapeHTML(x.type)}</p><h3>${escapeHTML(x.name)}</h3></div><span class="tag">${escapeHTML(x.date)}</span></div><p class="muted small">${escapeHTML(x.time||"時間未定")}${x.place?" ・ "+escapeHTML(x.place):""}</p>${x.description?`<p class="muted small" style="margin-top:8px">${escapeHTML(x.description)}</p>`:""}<p class="muted small" style="margin-top:8px">追加者：${escapeHTML(x.author||"部員")}</p><button class="text-button" data-delete-event="${x.id}">この端末の試作イベントを削除</button></div>`).join(""):`<div class="empty-state">イベントはまだありません。「＋ 追加」から登録できます。</div>`;$("eventsList").querySelectorAll("[data-delete-event]").forEach(b=>b.addEventListener("click",()=>{if(confirm("この試作イベントを削除しますか？")){events=events.filter(x=>x.id!==b.dataset.deleteEvent);write(STORAGE.events,events);renderEvents();renderCalendar();renderHome();}}));}
+document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{activeFilter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));renderEvents();}));
+function openEvent(){if(!profile){openProfile();return;}$("eventForm").reset();$("eventDate").value=today();$("eventDialog").showModal();}
+$("addEventTop").addEventListener("click",openEvent);
+$("eventForm").addEventListener("submit",e=>{e.preventDefault();events.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name:$("eventName").value.trim(),type:$("eventType").value,date:$("eventDate").value,time:$("eventTime").value.trim(),place:$("eventPlace").value.trim(),description:$("eventDescription").value.trim(),author:profile?.name||"部員"});write(STORAGE.events,events);$("eventDialog").close();renderEvents();renderCalendar();renderHome();});
+
+$("activityForm").addEventListener("submit",e=>{e.preventDefault();activities.push({id:String(Date.now()),name:$("activityName").value.trim(),date:$("activityDate").value,time:$("activityTime").value.trim()});write(STORAGE.activities,activities);$("activityForm").reset();$("activityDate").value=today();renderAdmin();renderCalendar();renderHome();});
+function renderAdmin(){$("memberList").innerHTML=profile?`<div class="member-row"><div class="member-name"><b>${escapeHTML(profile.name)}</b><small>${escapeHTML(profile.grade)}</small></div><span class="tag">この端末</span></div>`:`<p class="empty-state">この端末に部員登録はありません。</p>`;}
+$("resetDemo").addEventListener("click",()=>{if(confirm("この端末の試作データをすべて消去します。よろしいですか？")){Object.values(STORAGE).forEach(k=>localStorage.removeItem(k));location.reload();}});
+document.querySelectorAll(".close-dialog").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+renderHome();renderAttendance();
